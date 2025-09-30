@@ -1,0 +1,1451 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Neon Tic-Tac-Toe</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Orbitron:wght@400;700&display=swap" rel="stylesheet">
+    
+    <!-- Firebase SDK -->
+    <script src="https://www.gstatic.com/firebasejs/8.10.1/firebase-app.js"></script>
+    <script src="https://www.gstatic.com/firebasejs/8.10.1/firebase-database.js"></script>
+    
+    <style>
+        :root {
+            --dark-bg: #0d041a;
+            --grid-glow: #6a0dad;
+            --cyan-glow: #00ffff;
+            --magenta-glow: #ff00ff;
+            --white: #f0f0f0;
+        }
+
+        * {
+            box-sizing: border-box;
+            margin: 0;
+            padding: 0;
+        }
+
+        body {
+            font-family: 'Orbitron', sans-serif;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            min-height: 100vh;
+            background-color: var(--dark-bg);
+            color: var(--white);
+            overflow-x: hidden;
+            padding-bottom: 60px; /* Space for banner ad */
+        }
+
+        /* --- Back Button Styles --- */
+        #back-btn {
+            position: fixed;
+            top: 20px;
+            left: 20px;
+            background: transparent;
+            border: 2px solid var(--cyan-glow);
+            color: var(--white);
+            padding: 10px 20px;
+            font-family: 'Orbitron', sans-serif;
+            font-size: 1rem;
+            cursor: pointer;
+            border-radius: 8px;
+            box-shadow: 0 0 10px var(--cyan-glow), 0 0 20px var(--cyan-glow);
+            transition: all 0.3s ease;
+            z-index: 1000;
+            display: none;
+        }
+
+        #back-btn:hover {
+            background: var(--grid-glow);
+            box-shadow: 0 0 15px var(--grid-glow), 0 0 25px var(--grid-glow);
+            color: var(--dark-bg);
+            transform: scale(1.05);
+        }
+
+        /* --- App Launch Animation --- */
+        #launch-animation {
+            position: fixed;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            background-color: var(--dark-bg);
+            z-index: 10000;
+            opacity: 1;
+            transition: opacity 0.5s ease-out;
+        }
+
+        #launch-animation.fade-out {
+            opacity: 0;
+            pointer-events: none;
+        }
+
+        .animation-container {
+            position: relative;
+            width: 300px;
+            height: 300px;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            opacity: 0;
+            animation: fadeInGrid 1s ease-out forwards;
+            animation-delay: 0.5s;
+        }
+
+        .grid-line {
+            position: absolute;
+            background: #0000ff;
+            box-shadow: 0 0 10px #0000ff, 0 0 20px #0000ff;
+            opacity: 0;
+            animation-timing-function: ease-out;
+        }
+
+        .horizontal {
+            width: 0;
+            height: 4px;
+            left: 0;
+            animation-name: hLineDraw;
+            animation-fill-mode: forwards;
+        }
+
+        .vertical {
+            width: 4px;
+            height: 0;
+            top: 0;
+            animation-name: vLineDraw;
+            animation-fill-mode: forwards;
+        }
+
+        .line-h1 { top: calc(33.3% - 2px); animation-delay: 0.5s; animation-duration: 0.5s; }
+        .line-h2 { top: calc(66.7% - 2px); animation-delay: 0.7s; animation-duration: 0.5s; }
+        .line-v1 { left: calc(33.3% - 2px); animation-delay: 0.9s; animation-duration: 0.5s; }
+        .line-v2 { left: calc(66.7% - 2px); animation-delay: 1.1s; animation-duration: 0.5s; }
+
+        @keyframes hLineDraw {
+            0% { width: 0; opacity: 0; }
+            100% { width: 100%; opacity: 1; }
+        }
+
+        @keyframes vLineDraw {
+            0% { height: 0; opacity: 0; }
+            100% { height: 100%; opacity: 1; }
+        }
+
+        .symbol {
+            position: absolute;
+            font-size: 80px;
+            font-weight: bold;
+            opacity: 0;
+            transform: translate(-50%, -50%) scale(0);
+            animation: symbolPopIn 0.6s cubic-bezier(0.68, -0.55, 0.27, 1.55) forwards;
+        }
+
+        .symbol.x {
+            color: var(--cyan-glow);
+            text-shadow: 0 0 10px var(--cyan-glow), 0 0 20px var(--cyan-glow);
+        }
+
+        .symbol.o {
+            color: var(--magenta-glow);
+            text-shadow: 0 0 10px var(--cyan-glow), 0 0 20px var(--cyan-glow);
+        }
+
+        .pos-0 { top: 15%; left: 15%; animation-delay: 1.4s; }
+        .pos-1 { top: 15%; left: 48%; animation-delay: 1.5s; }
+        .pos-2 { top: 15%; left: 81%; animation-delay: 1.6s; }
+        .pos-3 { top: 48%; left: 15%; animation-delay: 1.6s; }
+        .pos-4 { top: 48%; left: 48%; animation-delay: 1.7s; }
+        .pos-5 { top: 48%; left: 81%; animation-delay: 1.7s; }
+        .pos-6 { top: 81%; left: 15%; animation-delay: 1.8s; }
+        .pos-7 { top: 81%; left: 48%; animation-delay: 1.8s; }
+        .pos-8 { top: 81%; left: 81%; animation-delay: 1.9s; }
+
+        @keyframes symbolPopIn {
+            0% { opacity: 0; transform: translate(-50%, -50%) scale(0); }
+            100% { opacity: 1; transform: translate(-50%, -50%) scale(1); }
+        }
+
+        .winning-line-diag {
+            position: absolute;
+            width: 0;
+            height: 4px;
+            background: var(--cyan-glow);
+            box-shadow: 0 0 10px var(--cyan-glow), 0 0 20px var(--cyan-glow);
+            top: 50%;
+            left: 50%;
+            transform: translate(-50%, -50%) rotate(45deg) scaleX(0);
+            transform-origin: center center;
+            opacity: 0;
+            animation: drawWinningLine 0.7s ease-out forwards;
+            animation-delay: 2.2s;
+        }
+
+        @keyframes drawWinningLine {
+            0% { width: 0; opacity: 0; transform: translate(-50%, -50%) rotate(45deg) scaleX(0); }
+            50% { opacity: 1; width: 141.4%; transform: translate(-50%, -50%) rotate(45deg) scaleX(1); }
+            100% { opacity: 1; width: 141.4%; transform: translate(-50%, -50%) rotate(45deg) scaleX(1); }
+        }
+
+        #game-on-text {
+            position: absolute;
+            font-size: 4rem;
+            color: #ffffff;
+            text-shadow: 0 0 10px #ffffff, 0 0 20px #ffffff, 0 0 40px var(--cyan-glow);
+            opacity: 0;
+            transform: translateY(20px);
+            animation: textReveal 1s ease-out forwards;
+            animation-delay: 3s;
+            z-index: 10;
+        }
+
+        @keyframes fadeInGrid {
+            0% { opacity: 0; }
+            100% { opacity: 1; }
+        }
+
+        @keyframes textReveal {
+            0% { opacity: 0; transform: translateY(20px); }
+            100% { opacity: 1; transform: translateY(0); }
+        }
+
+        /* --- Main Game Styles --- */
+        .container {
+            width: 100%;
+            max-width: 500px;
+            padding: 20px;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+        }
+
+        /* --- Start Screen --- */
+        #start-screen {
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            text-align: center;
+        }
+        
+        #start-screen h1 {
+            font-size: 3rem;
+            color: var(--white);
+            text-shadow: 0 0 7px var(--cyan-glow), 0 0 15px var(--magenta-glow);
+            margin-bottom: 40px;
+        }
+
+        .mode-button {
+            background: transparent;
+            border: 2px solid var(--grid-glow);
+            color: var(--white);
+            padding: 15px 30px;
+            margin: 10px;
+            font-family: 'Orbitron', sans-serif;
+            font-size: 1.2rem;
+            cursor: pointer;
+            transition: all 0.3s ease;
+            box-shadow: 0 0 10px var(--grid-glow) inset;
+            text-transform: uppercase;
+        }
+
+        .mode-button:hover {
+            background: var(--grid-glow);
+            color: var(--dark-bg);
+            box-shadow: 0 0 15px var(--grid-glow), 0 0 25px var(--grid-glow);
+            transform: scale(1.05);
+        }
+
+        /* --- Coin Flip Screen --- */
+        #coin-flip-screen {
+            display: none;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            position: fixed;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            background-color: rgba(13, 4, 26, 0.9);
+            z-index: 1000;
+        }
+
+        #coin-flip-message {
+            font-size: 1.5rem;
+            margin-bottom: 20px;
+        }
+
+        .coin {
+            width: 150px;
+            height: 150px;
+            position: relative;
+            transform-style: preserve-3d;
+        }
+
+        .coin.flipping {
+            animation: flip 3s ease-out forwards;
+        }
+
+        .coin-side {
+            width: 100%;
+            height: 100%;
+            border-radius: 50%;
+            position: absolute;
+            backface-visibility: hidden;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            font-size: 5rem;
+            font-weight: bold;
+        }
+
+        .front {
+            background-color: var(--cyan-glow);
+            color: var(--dark-bg);
+            box-shadow: 0 0 20px var(--cyan-glow);
+            transform: translateZ(1px);
+        }
+
+        .back {
+            background-color: var(--magenta-glow);
+            color: var(--dark-bg);
+            box-shadow: 0 0 20px var(--magenta-glow);
+            transform: rotateY(180deg) translateZ(1px);
+        }
+
+        @keyframes flip {
+            0% { transform: rotateY(0); }
+            100% { transform: rotateY(1800deg); }
+        }
+
+        @keyframes land-heads { 100% { transform: rotateY(1800deg); } }
+        @keyframes land-tails { 100% { transform: rotateY(1980deg); } }
+
+        /* --- Game Screen --- */
+        #game-screen {
+            display: none;
+            width: 100%;
+        }
+
+        .player-display {
+            display: flex;
+            justify-content: space-between;
+            margin-bottom: 20px;
+            font-size: 1.5rem;
+        }
+
+        .player-box {
+            padding: 10px 20px;
+            border-radius: 5px;
+            border: 2px solid;
+            transition: all 0.3s ease;
+        }
+        .player-x {
+            border-color: var(--cyan-glow);
+            box-shadow: 0 0 10px var(--cyan-glow);
+        }
+        .player-o {
+            border-color: var(--magenta-glow);
+            box-shadow: 0 0 10px var(--magenta-glow);
+        }
+        .player-box.active {
+            transform: scale(1.1);
+        }
+        .player-box.active.player-x {
+            background-color: var(--cyan-glow);
+            color: var(--dark-bg);
+        }
+        .player-box.active.player-o {
+            background-color: var(--magenta-glow);
+            color: var(--dark-bg);
+        }
+
+        #status-text {
+            text-align: center;
+            font-size: 1.2rem;
+            height: 30px;
+            margin-bottom: 15px;
+        }
+
+        .board-container {
+            position: relative;
+        }
+
+        #game-board {
+            display: grid;
+            grid-template-columns: repeat(3, 1fr);
+            grid-template-rows: repeat(3, 1fr);
+            width: 100%;
+            max-width: 450px;
+            aspect-ratio: 1 / 1;
+            margin: 0 auto;
+            gap: 10px;
+            background-color: var(--grid-glow);
+            box-shadow: 0 0 15px var(--grid-glow), 0 0 25px var(--grid-glow);
+            padding: 10px;
+            border-radius: 10px;
+        }
+
+        .cell {
+            background-color: var(--dark-bg);
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            font-size: 5rem;
+            cursor: pointer;
+            border-radius: 5px;
+            transition: background-color 0.2s;
+        }
+
+        .cell:not(.x):not(.o):hover {
+            background-color: #2a1a4a;
+        }
+
+        .cell.x, .cell.o {
+            cursor: not-allowed;
+            animation: pop-in 0.3s cubic-bezier(0.68, -0.55, 0.27, 1.55);
+        }
+        .cell.x {
+            color: var(--cyan-glow);
+            text-shadow: 0 0 5px var(--cyan-glow), 0 0 10px var(--cyan-glow), 0 0 20px var(--cyan-glow);
+        }
+        .cell.o {
+            color: var(--magenta-glow);
+            text-shadow: 0 0 5px var(--magenta-glow), 0 0 10px var(--magenta-glow), 0 0 20px var(--magenta-glow);
+        }
+
+        @keyframes pop-in {
+            0% { transform: scale(0); }
+            100% { transform: scale(1); }
+        }
+
+        /* --- Winning Line --- */
+        #winning-line {
+            position: absolute;
+            background-color: white;
+            height: 8px;
+            border-radius: 4px;
+            display: none;
+            transform-origin: left center;
+        }
+        
+        #winning-line.x-win {
+            background-color: var(--cyan-glow);
+            box-shadow: 0 0 5px var(--cyan-glow), 0 0 10px var(--cyan-glow), 0 0 20px var(--cyan-glow);
+        }
+        
+        #winning-line.o-win {
+            background-color: var(--magenta-glow);
+            box-shadow: 0 0 5px var(--magenta-glow), 0 0 10px var(--magenta-glow), 0 0 20px var(--magenta-glow);
+        }
+
+        /* --- Game Over Modal --- */
+        #game-over-modal {
+            display: none;
+            position: fixed;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            background-color: rgba(13, 4, 26, 0.8);
+            justify-content: center;
+            align-items: center;
+            flex-direction: column;
+            z-index: 10;
+        }
+
+        .modal-content {
+            background-color: var(--dark-bg);
+            padding: 40px;
+            border-radius: 10px;
+            border: 2px solid var(--grid-glow);
+            box-shadow: 0 0 20px var(--grid-glow);
+            text-align: center;
+        }
+        
+        #game-over-text {
+            font-size: 2rem;
+            margin-bottom: 20px;
+        }
+
+        .modal-buttons {
+            display: flex;
+            gap: 20px;
+        }
+
+        .modal-button {
+            background: transparent;
+            border: 2px solid;
+            color: var(--white);
+            padding: 10px 20px;
+            font-family: 'Orbitron', sans-serif;
+            font-size: 1rem;
+            cursor: pointer;
+            transition: all 0.3s ease;
+        }
+
+        #play-again-btn {
+            border-color: var(--cyan-glow);
+        }
+        #play-again-btn:hover {
+            background-color: var(--cyan-glow);
+            color: var(--dark-bg);
+            box-shadow: 0 0 15px var(--cyan-glow);
+        }
+        #play-again-btn.pulsing {
+            animation: pulse-cyan 1.5s infinite;
+        }
+
+        #end-game-btn {
+            border-color: var(--magenta-glow);
+        }
+        #end-game-btn:hover {
+            background-color: var(--magenta-glow);
+            color: var(--dark-bg);
+            box-shadow: 0 0 15px var(--magenta-glow);
+        }
+        
+        @keyframes pulse-cyan {
+            0% { box-shadow: 0 0 5px var(--cyan-glow); }
+            50% { box-shadow: 0 0 20px var(--cyan-glow); }
+            100% { box-shadow: 0 0 5px var(--cyan-glow); }
+        }
+
+        /* --- Chat System --- */
+        #chat-container {
+            margin-top: 20px;
+            width: 100%;
+            display: none;
+        }
+        
+        #chat-messages {
+            height: 120px;
+            border: 2px solid var(--grid-glow);
+            border-radius: 5px;
+            padding: 10px;
+            margin-bottom: 10px;
+            overflow-y: auto;
+            display: flex;
+            flex-direction: column;
+        }
+
+        .message {
+            padding: 5px 10px;
+            border-radius: 10px;
+            margin-bottom: 5px;
+            max-width: 75%;
+            word-wrap: break-word;
+        }
+
+        .message.sent {
+            background-color: #ff00ff33;
+            border: 1px solid var(--magenta-glow);
+            align-self: flex-end;
+            text-align: right;
+        }
+        
+        .message.received {
+            background-color: #00ffff33;
+            border: 1px solid var(--cyan-glow);
+            align-self: flex-start;
+            text-align: left;
+        }
+
+        #chat-form {
+            display: flex;
+        }
+        
+        #chat-input {
+            flex-grow: 1;
+            padding: 10px;
+            border: 2px solid var(--grid-glow);
+            background-color: var(--dark-bg);
+            color: var(--white);
+            font-family: 'Orbitron', sans-serif;
+            border-radius: 5px 0 0 5px;
+        }
+
+        #chat-input:focus {
+            outline: none;
+            box-shadow: 0 0 10px var(--grid-glow) inset;
+        }
+
+        #send-btn {
+            padding: 10px 15px;
+            border: 2px solid var(--grid-glow);
+            background-color: transparent;
+            color: var(--white);
+            cursor: pointer;
+            border-left: none;
+            border-radius: 0 5px 5px 0;
+            transition: all 0.3s ease;
+        }
+
+        #send-btn:hover {
+            background-color: var(--grid-glow);
+        }
+
+        /* --- Ad Banner --- */
+        #banner-ad-container {
+            position: fixed;
+            bottom: 0;
+            left: 0;
+            width: 100%;
+            display: flex;
+            justify-content: center;
+            z-index: 1000;
+            background-color: var(--dark-bg);
+        }
+
+        /* --- Rewarded Ad Button --- */
+        #rewarded-ad-btn {
+            background: transparent;
+            border: 2px solid var(--cyan-glow);
+            color: var(--white);
+            padding: 10px 20px;
+            margin-top: 10px;
+            font-family: 'Orbitron', sans-serif;
+            font-size: 1rem;
+            cursor: pointer;
+            border-radius: 5px;
+            transition: all 0.3s ease;
+            box-shadow: 0 0 10px var(--cyan-glow);
+            text-transform: uppercase;
+            width: 100%;
+            max-width: 300px;
+            display: none; /* Hidden by default, shown when game starts */
+        }
+
+        #rewarded-ad-btn:hover {
+            background: var(--cyan-glow);
+            color: var(--dark-bg);
+            box-shadow: 0 0 15px var(--cyan-glow);
+        }
+
+        /* Utility */
+        .hidden {
+            display: none !important;
+        }
+    </style>
+</head>
+<body>
+    <!-- App Launch Animation -->
+    <div id="launch-animation">
+        <div class="animation-container">
+            <div class="grid-line horizontal line-h1"></div>
+            <div class="grid-line horizontal line-h2"></div>
+            <div class="grid-line vertical line-v1"></div>
+            <div class="grid-line vertical line-v2"></div>
+
+            <div class="symbol o pos-0">O</div>
+            <div class="symbol x pos-1">X</div>
+            <div class="symbol o pos-2">O</div>
+
+            <div class="symbol x pos-3">X</div>
+            <div class="symbol o pos-4">O</div>
+            <div class="symbol x pos-5">X</div>
+
+            <div class="symbol o pos-6">O</div>
+            <div class="symbol x pos-7">X</div>
+            <div class="symbol x pos-8">X</div>
+
+            <div class="winning-line-diag"></div>
+
+            <div id="game-on-text">Game On!</div>
+        </div>
+    </div>
+
+    <!-- Back Button -->
+    <button id="back-btn">← Back</button>
+
+    <!-- Main Game Content -->
+    <div class="container">
+        <div id="start-screen">
+            <h1>Neon Tic-Tac-Toe</h1>
+            <button id="online-btn" class="mode-button">Start Online Game</button>
+            <button id="friend-btn" class="mode-button">Play with Friend</button>
+            <button id="bot-btn" class="mode-button">Play with Bot</button>
+        </div>
+
+        <div id="coin-flip-screen">
+            <p id="coin-flip-message">Flipping coin to decide first turn...</p>
+            <div id="coin" class="coin">
+                <div class="coin-side front">X</div>
+                <div class="coin-side back">O</div>
+            </div>
+        </div>
+
+        <div id="game-screen">
+            <div class="player-display">
+                <div id="player-o-box" class="player-box player-o">Player O</div>
+                <div id="player-x-box" class="player-box player-x">Player X</div>
+            </div>
+            <p id="status-text">Waiting for game to start...</p>
+            <div class="board-container">
+                <div id="game-board"></div>
+                <div id="winning-line"></div>
+            </div>
+            
+            <div id="chat-container">
+                <div id="chat-messages"></div>
+                <form id="chat-form">
+                    <input type="text" id="chat-input" placeholder="Type a message..." autocomplete="off">
+                    <button type="submit" id="send-btn">Send</button>
+                </form>
+                <button id="rewarded-ad-btn">Watch Ad & Earn Reward</button>
+            </div>
+        </div>
+    </div>
+
+    <div id="game-over-modal">
+        <div class="modal-content">
+            <h2 id="game-over-text"></h2>
+            <div class="modal-buttons">
+                <button id="play-again-btn" class="modal-button">Play Again</button>
+                <button id="end-game-btn" class="modal-button">End Game</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- Banner Ad Container (Fixed at bottom) -->
+    <div id="banner-ad-container">
+        <script type="text/javascript">
+            atOptions = {
+                'key': '273121708bb4e882b7bd88b82c64c870',
+                'format': 'iframe',
+                'height': 50,
+                'width': 320,
+                'params': {}
+            };
+        </script>
+        <script type="text/javascript" src="//www.highperformanceformat.com/273121708bb4e882b7bd88b82c64c870/invoke.js"></script>
+    </div>
+
+    <script>
+        // --- Firebase Config (Placeholder) ---
+        const firebaseConfig = {
+            apiKey: "AIzaSyB7DUncHazM32wu2kkwYiajSLKVYX-Wt-Q",
+            authDomain: "neon-game-9950e.firebaseapp.com",
+            databaseURL: "https://neon-game-9950e-default-rtdb.firebaseio.com",
+            projectId: "neon-game-9950e",
+            storageBucket: "neon-game-9950e.firebasestorage.app",
+            messagingSenderId: "541562513262",
+            appId: "1:541562513262:web:82f3da1c0c206ac5b4437f"
+        };
+
+        // --- Ad Integration (Rewarded simulated for web) ---
+        let rewardedAdLoaded = false;
+        const rewardedAdBtn = document.getElementById('rewarded-ad-btn');
+        const chatMessages = document.getElementById('chat-messages');
+
+        function initializeAds() {
+            // Only initialize ads if not running locally
+            if (window.location.hostname !== "localhost" && window.location.hostname !== "127.0.0.1") {
+                // Simulate Rewarded Ad loading (AdMob rewarded ads are mobile-only; this is a web placeholder)
+                loadSimulatedRewardedAd();
+            } else {
+                console.log("Ads disabled in local environment.");
+                rewardedAdBtn.style.display = 'none'; // Hide button in local
+            }
+        }
+
+        function loadSimulatedRewardedAd() {
+            // Simulate ad loading delay
+            setTimeout(() => {
+                rewardedAdLoaded = true;
+                rewardedAdBtn.disabled = false;
+                rewardedAdBtn.style.display = 'block'; // Show button when loaded
+                console.log("Simulated rewarded ad loaded.");
+            }, 1000);
+        }
+
+        // Display ad-related messages in the chat container
+        function showAdMessage(text) {
+            const messageDiv = document.createElement('div');
+            messageDiv.classList.add('message');
+            messageDiv.style.backgroundColor = '#ffffff33';
+            messageDiv.style.border = '1px solid var(--grid-glow)';
+            messageDiv.style.alignSelf = 'center';
+            messageDiv.style.textAlign = 'center';
+            messageDiv.textContent = text;
+            chatMessages.appendChild(messageDiv);
+            chatMessages.scrollTop = chatMessages.scrollHeight;
+        }
+
+        // Handle Rewarded Ad Button Click (Simulated)
+        rewardedAdBtn.addEventListener('click', () => {
+            if (!rewardedAdLoaded) {
+                showAdMessage("Ad is not ready yet. Please wait.");
+                return;
+            }
+
+            rewardedAdBtn.disabled = true;
+            showAdMessage("Watching ad... Please wait.");
+
+            // Simulate ad watching (5 seconds delay, 80% chance of full watch)
+            setTimeout(() => {
+                const completed = Math.random() < 0.8;
+                if (completed) {
+                    showAdMessage("Reward Earned: You unlocked a bonus!");
+                } else {
+                    showAdMessage("No reward earned.");
+                }
+                rewardedAdLoaded = false;
+                loadSimulatedRewardedAd();
+                rewardedAdBtn.disabled = false;
+            }, 5000);
+        });
+
+        // --- GLOBAL VARIABLES & STATE ---
+        let firebaseApp;
+        let database;
+        let gameMode = null;
+        let currentPlayerId = null;
+        let gameId = null;
+        let playerSymbol = null;
+        let gameRef = null;
+        let chatRef = null;
+        let waitingPlayerRef = null;
+        let localBoard = Array(9).fill(null);
+        let localTurn = 'X';
+        let isGameOver = false;
+
+        // --- UI ELEMENTS ---
+        const launchAnimation = document.getElementById('launch-animation');
+        const startScreen = document.getElementById('start-screen');
+        const gameScreen = document.getElementById('game-screen');
+        const onlineBtn = document.getElementById('online-btn');
+        const friendBtn = document.getElementById('friend-btn');
+        const botBtn = document.getElementById('bot-btn');
+        const gameBoard = document.getElementById('game-board');
+        const statusText = document.getElementById('status-text');
+        const playerXBox = document.getElementById('player-x-box');
+        const playerOBox = document.getElementById('player-o-box');
+        const gameOverModal = document.getElementById('game-over-modal');
+        const gameOverText = document.getElementById('game-over-text');
+        const playAgainBtn = document.getElementById('play-again-btn');
+        const endGameBtn = document.getElementById('end-game-btn');
+        const winningLine = document.getElementById('winning-line');
+        const chatContainer = document.getElementById('chat-container');
+        const chatForm = document.getElementById('chat-form');
+        const chatInput = document.getElementById('chat-input');
+        const coinFlipScreen = document.getElementById('coin-flip-screen');
+        const coin = document.getElementById('coin');
+        const coinFlipMessage = document.getElementById('coin-flip-message');
+        const backBtn = document.getElementById('back-btn');
+
+        // --- INITIALIZATION ---
+        function initializeFirebase() {
+            try {
+                if (firebaseConfig && firebaseConfig.databaseURL) {
+                    firebaseApp = firebase.initializeApp(firebaseConfig);
+                    database = firebase.database();
+                    console.log("Firebase initialized successfully.");
+                    return true;
+                } else {
+                    console.error("Firebase config is missing or invalid.");
+                    alert("Firebase is not configured. Online mode is disabled.");
+                    onlineBtn.disabled = true;
+                    onlineBtn.style.cursor = 'not-allowed';
+                    onlineBtn.style.opacity = '0.5';
+                    return false;
+                }
+            } catch (error) {
+                console.error("Firebase initialization failed:", error);
+                alert("Could not connect to Firebase. Online mode is disabled.");
+                onlineBtn.disabled = true;
+                onlineBtn.style.cursor = 'not-allowed';
+                onlineBtn.style.opacity = '0.5';
+                return false;
+            }
+        }
+
+        window.onload = () => {
+            // Hide the main content initially
+            document.querySelector('.container').style.display = 'none';
+            
+            // Show the launch animation for 4 seconds, then transition to main content
+            setTimeout(() => {
+                launchAnimation.classList.add('fade-out');
+                setTimeout(() => {
+                    launchAnimation.style.display = 'none';
+                    document.querySelector('.container').style.display = 'flex';
+                    initializeFirebase();
+                    initializeAds(); // Initialize ads after page load
+                    createBoard();
+                    
+                    // Add event listeners
+                    onlineBtn.addEventListener('click', () => startOnlineGame());
+                    friendBtn.addEventListener('click', () => startFriendGame());
+                    botBtn.addEventListener('click', () => startBotGame());
+                    gameBoard.addEventListener('click', handleCellClick);
+                    playAgainBtn.addEventListener('click', handlePlayAgain);
+                    endGameBtn.addEventListener('click', handleEndGame);
+                    chatForm.addEventListener('submit', handleSendMessage);
+                    backBtn.addEventListener('click', handleBackButton);
+                }, 500);
+            }, 4000);
+        };
+
+        function createBoard() {
+            for (let i = 0; i < 9; i++) {
+                const cell = document.createElement('div');
+                cell.classList.add('cell');
+                cell.dataset.index = i;
+                gameBoard.appendChild(cell);
+            }
+        }
+
+        // --- BACK BUTTON HANDLER ---
+        async function handleBackButton() {
+            // Stop any ongoing game and clean up
+            if (gameMode === 'online') {
+                // Remove player from waiting list if still in lobby
+                if (waitingPlayerRef) {
+                    await waitingPlayerRef.remove();
+                    waitingPlayerRef.onDisconnect().cancel();
+                }
+                // Remove game data and disconnect listeners
+                if (gameRef) {
+                    await gameRef.update({ status: 'opponent_disconnected' });
+                    await gameRef.remove();
+                    gameRef.off();
+                }
+                if (chatRef) {
+                    chatRef.off();
+                }
+                database?.ref('games').off();
+            } else if (gameMode === 'friend' || gameMode === 'bot') {
+                // Reset local game state
+                localBoard.fill(null);
+                localTurn = 'X';
+                isGameOver = false;
+            }
+
+            // Clear UI and return to start screen
+            cleanUpAndExit();
+        }
+
+        async function startOnlineGame() {
+            if (!database) {
+                alert("Cannot start online game. Firebase is not connected.");
+                return;
+            }
+            gameMode = 'online';
+            statusText.textContent = 'Searching for an opponent...';
+            switchToGameScreen();
+            backBtn.style.display = 'block'; // Show back button
+            chatContainer.style.display = 'block';
+
+            currentPlayerId = 'player_' + Math.random().toString(36).substr(2, 9);
+            const waitingPlayersRef = database.ref('waitingPlayers');
+
+            waitingPlayerRef = waitingPlayersRef.child(currentPlayerId);
+            await waitingPlayerRef.onDisconnect().remove();
+            await waitingPlayerRef.set(true);
+
+            waitingPlayersRef.once('value', snapshot => {
+                const waitingPlayers = snapshot.val();
+                let opponentId = null;
+
+                for (const pid in waitingPlayers) {
+                    if (pid !== currentPlayerId) {
+                        opponentId = pid;
+                        break;
+                    }
+                }
+
+                if (opponentId) {
+                    waitingPlayersRef.child(opponentId).remove();
+                    waitingPlayerRef.remove();
+                    waitingPlayerRef.onDisconnect().cancel();
+                    
+                    createNewGame(opponentId, currentPlayerId);
+                } else {
+                    listenForGameCreation();
+                }
+            });
+        }
+        
+        function listenForGameCreation() {
+            database.ref('games').on('child_added', (snapshot) => {
+                const game = snapshot.val();
+                if (game.playerX === currentPlayerId || game.playerO === currentPlayerId) {
+                    gameId = snapshot.key;
+                    gameRef = database.ref('games/' + gameId);
+                    waitingPlayerRef.remove();
+                    waitingPlayerRef.onDisconnect().cancel();
+                    database.ref('games').off('child_added');
+                    joinGame();
+                }
+            });
+        }
+
+        function createNewGame(player1, player2) {
+            gameId = 'game_' + Math.random().toString(36).substr(2, 9);
+            gameRef = database.ref('games/' + gameId);
+            
+            const firstTurn = Math.random() < 0.5 ? 'X' : 'O';
+
+            const newGame = {
+                board: Array(9).fill(null),
+                playerX: player1,
+                playerO: player2,
+                turn: firstTurn,
+                status: 'starting',
+                winner: null,
+                winInfo: null,
+                rematch: { [player1]: false, [player2]: false },
+                chat: {}
+            };
+            
+            gameRef.set(newGame).then(() => {
+                joinGame();
+            });
+        }
+        
+        function joinGame() {
+            gameRef.on('value', handleGameStateUpdate);
+            chatRef = gameRef.child('chat');
+            chatRef.on('child_added', handleNewMessage);
+            gameRef.onDisconnect().update({ status: 'opponent_disconnected' });
+        }
+        
+        function startFriendGame() {
+            gameMode = 'friend';
+            switchToGameScreen();
+            backBtn.style.display = 'block'; // Show back button
+            runCoinFlip(startLocalGame);
+        }
+
+        function startBotGame() {
+            gameMode = 'bot';
+            playerSymbol = 'X';
+            switchToGameScreen();
+            backBtn.style.display = 'block'; // Show back button
+            const firstTurn = Math.random() < 0.5 ? 'X' : 'O';
+            startLocalGame(firstTurn);
+        }
+
+        function startLocalGame(firstTurn) {
+            localBoard.fill(null);
+            isGameOver = false;
+            localTurn = firstTurn;
+            updateBoardUI();
+            updateStatusUI();
+
+            if (gameMode === 'bot' && localTurn === 'O') {
+                setTimeout(botMove, 500);
+            }
+        }
+        
+        function switchToGameScreen() {
+            startScreen.style.display = 'none';
+            gameScreen.style.display = 'block';
+        }
+
+        function switchToStartScreen() {
+            gameScreen.style.display = 'none';
+            startScreen.style.display = 'flex';
+            backBtn.style.display = 'none'; // Hide back button
+            resetUIState();
+        }
+        
+        function resetUIState() {
+            statusText.textContent = 'Waiting for game to start...';
+            playerXBox.classList.remove('active');
+            playerOBox.classList.remove('active');
+            gameOverModal.style.display = 'none';
+            playAgainBtn.textContent = 'Play Again';
+            playAgainBtn.classList.remove('pulsing');
+            winningLine.style.display = 'none';
+            chatMessages.innerHTML = '';
+            chatContainer.style.display = 'none';
+            localBoard.fill(null);
+            updateBoardUI();
+        }
+
+        function runCoinFlip(callback, firstTurnFromDB = null) {
+            coinFlipScreen.style.display = 'flex';
+            backBtn.style.display = 'none'; // Hide back button during coin flip
+            
+            const result = firstTurnFromDB || (Math.random() < 0.5 ? 'X' : 'O');
+            const landAnimation = (result === 'X') ? 'land-heads' : 'land-tails';
+            
+            coin.classList.add('flipping');
+
+            setTimeout(() => {
+                coin.style.animation = `${landAnimation} 1s forwards`;
+                coinFlipMessage.textContent = `${result} goes first!`;
+            }, 3000);
+
+            setTimeout(() => {
+                coinFlipScreen.style.display = 'none';
+                coin.classList.remove('flipping');
+                coin.style.animation = '';
+                coinFlipMessage.textContent = 'Flipping coin to decide first turn...';
+                backBtn.style.display = 'block'; // Show back button after coin flip
+                callback(result);
+            }, 5000);
+        }
+
+        function handleCellClick(e) {
+            if (!e.target.classList.contains('cell')) return;
+            if (isGameOver) return;
+            
+            const index = parseInt(e.target.dataset.index);
+
+            if (gameMode === 'online') {
+                if (!gameRef) return;
+                gameRef.once('value', snapshot => {
+                    const gameState = snapshot.val();
+                    if (!gameState || gameState.status !== 'playing') return;
+                    if (gameState.turn !== playerSymbol) return;
+                    if (gameState.board[index] !== null) return;
+
+                    const newBoard = [...gameState.board];
+                    newBoard[index] = playerSymbol;
+                    const nextTurn = playerSymbol === 'X' ? 'O' : 'X';
+                    
+                    const winResult = checkForWin(newBoard);
+                    
+                    const updates = {
+                        board: newBoard,
+                        turn: nextTurn
+                    };
+
+                    if (winResult) {
+                        updates.status = 'ended';
+                        updates.winner = winResult.winner;
+                        updates.winInfo = winResult.line ? { type: winResult.type, index: winResult.index } : null;
+                    }
+                    
+                    gameRef.update(updates);
+                });
+            } else {
+                if (localBoard[index] !== null) return;
+                
+                localBoard[index] = localTurn;
+                updateBoardUI();
+
+                const winResult = checkForWin(localBoard);
+                if (winResult) {
+                    isGameOver = true;
+                    showGameOver(winResult.winner, winResult);
+                    return;
+                }
+                
+                localTurn = localTurn === 'X' ? 'O' : 'X';
+                updateStatusUI();
+
+                if (gameMode === 'bot' && localTurn === 'O' && !isGameOver) {
+                    statusText.textContent = "Bot is thinking...";
+                    setTimeout(botMove, 700);
+                }
+            }
+        }
+        
+        function botMove() {
+            if (isGameOver) return;
+            
+            let bestMove = findBestMove(localBoard);
+            
+            localBoard[bestMove] = 'O';
+            updateBoardUI();
+
+            const winResult = checkForWin(localBoard);
+            if (winResult) {
+                isGameOver = true;
+                showGameOver(winResult.winner, winResult);
+                return;
+            }
+
+            localTurn = 'X';
+            updateStatusUI();
+        }
+
+        function findBestMove(board) {
+            for(let i=0; i<9; i++) {
+                if(board[i] === null) {
+                    const tempBoard = [...board];
+                    tempBoard[i] = 'O';
+                    if(checkForWin(tempBoard)?.winner === 'O') return i;
+                }
+            }
+            for(let i=0; i<9; i++) {
+                if(board[i] === null) {
+                    const tempBoard = [...board];
+                    tempBoard[i] = 'X';
+                    if(checkForWin(tempBoard)?.winner === 'X') return i;
+                }
+            }
+            if(board[4] === null) return 4;
+            const corners = [0, 2, 6, 8].filter(i => board[i] === null);
+            if(corners.length > 0) return corners[Math.floor(Math.random() * corners.length)];
+            const available = board.map((val, idx) => val === null ? idx : -1).filter(idx => idx !== -1);
+            return available[Math.floor(Math.random() * available.length)];
+        }
+        
+        function checkForWin(board) {
+            const lines = [
+                [0, 1, 2], [3, 4, 5], [6, 7, 8],
+                [0, 3, 6], [1, 4, 7], [2, 5, 8],
+                [0, 4, 8], [2, 4, 6]
+            ];
+            for (let i = 0; i < lines.length; i++) {
+                const [a, b, c] = lines[i];
+                if (board[a] && board[a] === board[b] && board[a] === board[c]) {
+                    let type, index;
+                    if (i < 3) { type = 'row'; index = i; }
+                    else if (i < 6) { type = 'col'; index = i - 3; }
+                    else { type = 'diag'; index = i - 6; }
+                    return { winner: board[a], type, index };
+                }
+            }
+            if (board.every(cell => cell !== null)) {
+                return { winner: 'draw' };
+            }
+            return null;
+        }
+
+        function handleGameStateUpdate(snapshot) {
+            const gameState = snapshot.val();
+            
+            if (!gameState) {
+                alert("The game has ended.");
+                cleanUpAndExit();
+                return;
+            }
+
+            if (gameState.status === 'opponent_disconnected') {
+                 if (!isGameOver) {
+                    isGameOver = true;
+                    statusText.textContent = 'Opponent disconnected.';
+                    showGameOver(null);
+                 }
+                return;
+            }
+
+            if (!playerSymbol) {
+                playerSymbol = gameState.playerX === currentPlayerId ? 'X' : 'O';
+                playerXBox.textContent = `Player X ${gameState.playerX === currentPlayerId ? '(You)' : ''}`;
+                playerOBox.textContent = `Player O ${gameState.playerO === currentPlayerId ? '(You)' : ''}`;
+            }
+
+            localBoard = gameState.board;
+            updateBoardUI();
+            
+            isGameOver = gameState.status === 'ended';
+
+            if (gameState.status === 'starting') {
+                runCoinFlip(() => {
+                    if(playerSymbol === 'X') {
+                        gameRef.update({ status: 'playing' });
+                    }
+                }, gameState.turn);
+            } else if (gameState.status === 'playing') {
+                updateStatusUI(gameState);
+            } else if (gameState.status === 'ended') {
+                showGameOver(gameState.winner, gameState.winInfo);
+            }
+            
+            const myRematch = gameState.rematch[currentPlayerId];
+            const opponentId = playerSymbol === 'X' ? gameState.playerO : gameState.playerX;
+            const opponentRematch = gameState.rematch[opponentId];
+            
+            if (myRematch) {
+                playAgainBtn.textContent = 'Waiting...';
+                playAgainBtn.disabled = true;
+            } else {
+                playAgainBtn.textContent = 'Play Again';
+                playAgainBtn.disabled = false;
+            }
+
+            playAgainBtn.classList.toggle('pulsing', opponentRematch && !myRematch);
+        }
+
+        function updateBoardUI() {
+            const cells = document.querySelectorAll('.cell');
+            cells.forEach((cell, index) => {
+                const symbol = localBoard[index];
+                cell.textContent = symbol || '';
+                cell.classList.remove('x', 'o');
+                if (symbol) {
+                    cell.classList.add(symbol.toLowerCase());
+                }
+            });
+        }
+        
+        function updateStatusUI(gameState = null) {
+            let turn, myTurn;
+            
+            if (gameMode === 'online') {
+                if (!gameState || !playerSymbol) return;
+                turn = gameState.turn;
+                myTurn = (turn === playerSymbol);
+                statusText.textContent = isGameOver ? '' : (myTurn ? "Your Turn" : "Opponent's Turn");
+            } else {
+                turn = localTurn;
+                statusText.textContent = isGameOver ? '' : `Player ${turn}'s Turn`;
+            }
+
+            playerXBox.classList.toggle('active', turn === 'X' && !isGameOver);
+            playerOBox.classList.toggle('active', turn === 'O' && !isGameOver);
+        }
+
+        function showGameOver(winner, winInfo) {
+            isGameOver = true;
+            let message;
+            if (winner === 'draw') {
+                message = "It's a Draw!";
+            } else if (winner) {
+                if (gameMode === 'online') {
+                    message = winner === playerSymbol ? "You Win! 🎉" : "You Lose! 😞";
+                } else if (gameMode === 'bot') {
+                    message = winner === 'X' ? "You Win! 🎉" : "Bot Wins! 🤖";
+                } else {
+                    message = `Player ${winner} Wins! 🎉`;
+                }
+                drawWinningLine(winInfo, winner);
+            } else {
+                message = 'Game Over';
+            }
+            
+            gameOverText.textContent = message;
+            gameOverModal.style.display = 'flex';
+            backBtn.style.display = 'block'; // Ensure back button remains visible
+        }
+
+        function drawWinningLine(winInfo, winner) {
+            if (!winInfo) return;
+
+            winningLine.className = '';
+            winningLine.classList.add(winner.toLowerCase() + '-win');
+
+            const boardRect = gameBoard.getBoundingClientRect();
+            const cell_size = boardRect.width / 3;
+            
+            let top = 0, left = 0, width = '100%', transform = '';
+            
+            switch(winInfo.type) {
+                case 'row':
+                    top = (cell_size * winInfo.index) + (cell_size / 2) - 4;
+                    left = 0;
+                    width = '100%';
+                    transform = 'rotate(0deg)';
+                    break;
+                case 'col':
+                    top = 0;
+                    left = (cell_size * winInfo.index) + (cell_size / 2) - 4;
+                    width = '100%';
+                    transform = 'rotate(90deg)';
+                    break;
+                case 'diag':
+                    top = winInfo.index === 0 ? 0 : boardRect.height;
+                    left = 0;
+                    width = `${Math.sqrt(2) * 100}%`;
+                    transform = `rotate(${winInfo.index === 0 ? 45 : -45}deg)`;
+                    let transformOrigin = winInfo.index === 0 ? 'top left' : 'bottom left';
+                    winningLine.style.transformOrigin = transformOrigin;
+                    if (winInfo.index === 0) {
+                        top = 10; left = 10;
+                    } else {
+                        top = boardRect.height - 10; left = 10;
+                    }
+                    break;
+            }
+            
+            winningLine.style.top = `${top}px`;
+            winningLine.style.left = `${left}px`;
+            winningLine.style.width = width;
+            winningLine.style.transform = transform;
+            winningLine.style.display = 'block';
+        }
+
+        function handlePlayAgain() {
+            if (gameMode === 'online') {
+                gameRef.child('rematch').child(currentPlayerId).set(true);
+            } else {
+                resetLocalGame();
+            }
+        }
+        
+        async function handleEndGame() {
+            if (gameMode === 'online' && gameRef) {
+                await gameRef.remove();
+            }
+            cleanUpAndExit();
+        }
+
+        function resetLocalGame() {
+            isGameOver = false;
+            localBoard.fill(null);
+            updateBoardUI();
+            gameOverModal.style.display = 'none';
+            winningLine.style.display = 'none';
+
+            if (gameMode === 'friend') {
+                runCoinFlip(startLocalGame);
+            } else {
+                const firstTurn = Math.random() < 0.5 ? 'X' : 'O';
+                startLocalGame(firstTurn);
+            }
+        }
+        
+        function cleanUpAndExit() {
+            if (gameRef) gameRef.off();
+            if (chatRef) chatRef.off();
+            database?.ref('games').off();
+
+            gameRef?.onDisconnect().cancel();
+            waitingPlayerRef?.onDisconnect().cancel();
+            
+            gameMode = null;
+            currentPlayerId = null;
+            gameId = null;
+            playerSymbol = null;
+            gameRef = null;
+            chatRef = null;
+            isGameOver = false;
+            localTurn = 'X';
+
+            switchToStartScreen();
+        }
+
+        function handleSendMessage(e) {
+            e.preventDefault();
+            const messageText = chatInput.value.trim();
+            if (messageText && chatRef) {
+                const message = {
+                    sender: currentPlayerId,
+                    text: messageText,
+                    timestamp: firebase.database.ServerValue.TIMESTAMP
+                };
+                chatRef.push(message);
+                chatInput.value = '';
+            }
+        }
+
+        function handleNewMessage(snapshot) {
+            const messageData = snapshot.val();
+            const messageDiv = document.createElement('div');
+            messageDiv.classList.add('message');
+            messageDiv.textContent = messageData.text;
+
+            if (messageData.sender === currentPlayerId) {
+                messageDiv.classList.add('sent');
+            } else {
+                messageDiv.classList.add('received');
+            }
+            chatMessages.appendChild(messageDiv);
+            chatMessages.scrollTop = chatMessages.scrollHeight;
+        }
+
+    </script>
+</body>
+</html>
